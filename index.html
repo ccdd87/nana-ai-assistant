@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>娜娜的 AI 助手</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0d0d10; color: #e4dfd6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    #root { width: 100%; height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    const css = `
+      @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&family=JetBrains+Mono:wght@300;400&display=swap');
+      *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+      :root{
+        --bg:#0d0d10;--s1:#131318;--s2:#1a1a22;--s3:#22222c;
+        --acc:#c8a46a;--acc2:rgba(200,164,106,.13);--acc3:rgba(200,164,106,.06);
+        --txt:#e4dfd6;--muted:#6a6760;--border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.12);
+        --red:#d06060;--font-serif:'Noto Serif SC',serif;--font-mono:'JetBrains Mono',monospace;
+      }
+      body{background:var(--bg);color:var(--txt);font-family:var(--font-serif);font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased}
+      .app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+      .header{display:flex;align-items:center;justify-content:space-between;padding:0 16px;height:50px;border-bottom:1px solid var(--border);background:var(--s1);flex-shrink:0}
+      .header-title{font-size:14px;font-weight:600;letter-spacing:.04em;color:var(--acc)}
+      .header-right{display:flex;gap:6px;align-items:center}
+      .main{display:flex;flex:1;overflow:hidden}
+      .profile-panel{width:260px;min-width:260px;border-right:1px solid var(--border);background:var(--s1);overflow-y:auto;display:flex;flex-direction:column;transition:width .25s,min-width .25s}
+      .profile-panel.collapsed{width:0;min-width:0;overflow:hidden}
+      .panel-section{padding:14px;border-bottom:1px solid var(--border)}
+      .panel-label{font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:7px;font-family:var(--font-mono)}
+      .panel-input{width:100%;background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:7px 9px;color:var(--txt);font-family:var(--font-serif);font-size:13px;resize:none;outline:none;line-height:1.5;transition:border-color .2s}
+      .panel-input:focus{border-color:var(--acc)}
+      .panel-input::placeholder{color:var(--muted)}
+      .panel-select{width:100%;background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:6px 9px;color:var(--txt);font-family:var(--font-serif);font-size:13px;outline:none;cursor:pointer}
+      .panel-select:focus{border-color:var(--acc)}
+      .panel-select option{background:var(--s2)}
+      .vocab-item{display:flex;gap:5px;margin-bottom:5px;align-items:center}
+      .vocab-del{background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:15px;line-height:1;transition:color .2s;flex-shrink:0}
+      .vocab-del:hover{color:var(--red)}
+      .add-btn{display:flex;align-items:center;gap:5px;background:var(--acc3);border:1px dashed rgba(200,164,106,.3);border-radius:6px;padding:5px 10px;color:var(--acc);font-size:11px;cursor:pointer;width:100%;justify-content:center;transition:background .2s;font-family:var(--font-mono)}
+      .add-btn:hover{background:var(--acc2)}
+      .chat-area{flex:1;display:flex;flex-direction:column;overflow:hidden}
+      .messages{flex:1;overflow-y:auto;padding:20px 28px;display:flex;flex-direction:column;gap:0}
+      .messages::-webkit-scrollbar{width:3px}
+      .messages::-webkit-scrollbar-thumb{background:var(--s3);border-radius:4px}
+      .msg{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid var(--border);animation:fadeUp .2s ease}
+      @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+      .msg:last-child{border-bottom:none}
+      .msg-avatar{width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;margin-top:2px;font-family:var(--font-mono)}
+      .msg.user .msg-avatar{background:var(--acc2);border:1px solid rgba(200,164,106,.25);color:var(--acc)}
+      .msg.ai .msg-avatar{background:var(--s3);border:1px solid var(--border2);color:var(--muted)}
+      .msg-body{flex:1;min-width:0}
+      .msg-meta{font-size:10px;color:var(--muted);margin-bottom:3px;font-family:var(--font-mono);letter-spacing:.04em}
+      .msg-text{color:var(--txt);font-size:14px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
+      .msg-text code{font-family:var(--font-mono);font-size:12px;background:var(--s3);padding:1px 5px;border-radius:4px;color:var(--acc)}
+      .attach-img{max-width:200px;max-height:160px;border-radius:6px;margin-top:6px;border:1px solid var(--border2);object-fit:cover;display:block}
+      .attach-chip{display:inline-flex;align-items:center;gap:4px;background:var(--s3);border:1px solid var(--border2);border-radius:4px;padding:2px 7px;font-size:11px;color:var(--muted);font-family:var(--font-mono);margin-top:4px}
+      .typing-dots{display:flex;gap:4px;align-items:center;padding:4px 0}
+      .typing-dots span{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:bounce .8s infinite}
+      .typing-dots span:nth-child(2){animation-delay:.15s}
+      .typing-dots span:nth-child(3){animation-delay:.3s}
+      @keyframes bounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-5px)}}
+      .empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:.4}
+      .empty-state .icon{font-size:40px}
+      .empty-state p{font-size:13px;color:var(--muted)}
+      .input-bar{border-top:1px solid var(--border);background:var(--s1);padding:10px 20px 14px;flex-shrink:0}
+      .attach-previews{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px}
+      .preview-chip{display:flex;align-items:center;gap:4px;background:var(--s3);border:1px solid rgba(200,164,106,.2);border-radius:5px;padding:3px 7px;font-size:11px;color:var(--acc);font-family:var(--font-mono)}
+      .preview-chip button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;padding:0 0 0 2px;line-height:1}
+      .preview-chip button:hover{color:var(--red)}
+      .input-row{display:flex;align-items:flex-end;gap:7px}
+      .input-actions{display:flex;gap:4px}
+      .icon-btn{background:var(--s2);border:1px solid var(--border);border-radius:7px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;transition:background .2s,border-color .2s;color:var(--muted)}
+      .icon-btn:hover{background:var(--s3);border-color:var(--border2);color:var(--txt)}
+      .main-input{width:100%;background:var(--s2);border:1px solid var(--border);border-radius:9px;padding:9px 13px;color:var(--txt);font-family:var(--font-serif);font-size:14px;resize:none;outline:none;line-height:1.6;overflow-y:auto;transition:border-color .2s;min-height:38px;max-height:130px}
+      .main-input:focus{border-color:rgba(200,164,106,.4)}
+      .main-input::placeholder{color:var(--muted)}
+      .send-btn{background:var(--acc);border:none;border-radius:8px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:17px;flex-shrink:0;transition:opacity .2s,transform .1s;color:#1a1204;font-weight:700}
+      .send-btn:hover{opacity:.85;transform:scale(1.04)}
+      .send-btn:disabled{opacity:.3;cursor:not-allowed;transform:none}
+      .input-hint{font-size:10px;color:var(--muted);margin-top:5px;font-family:var(--font-mono);text-align:right;letter-spacing:.03em}
+      .hdr-btn{background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:4px 10px;color:var(--muted);font-size:11px;cursor:pointer;font-family:var(--font-mono);letter-spacing:.04em;transition:all .2s}
+      .hdr-btn:hover{border-color:var(--border2);color:var(--txt)}
+      .hdr-btn.active{border-color:rgba(200,164,106,.4);color:var(--acc);background:var(--acc3)}
+      .api-badge{font-size:10px;font-family:var(--font-mono);padding:2px 6px;border-radius:4px;background:rgba(96,176,96,.1);border:1px solid rgba(96,176,96,.2);color:#7ec87e}
+      .api-badge.no-key{background:rgba(208,96,96,.1);border-color:rgba(208,96,96,.2);color:#d08080}
+      .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(3px)}
+      .modal{background:var(--s1);border:1px solid var(--border2);border-radius:12px;padding:24px;width:420px;max-width:90vw}
+      .modal h3{font-size:15px;color:var(--acc);margin-bottom:5px}
+      .modal p{font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.6}
+      .modal-input{width:100%;background:var(--s2);border:1px solid var(--border);border-radius:7px;padding:9px 11px;color:var(--txt);font-family:var(--font-mono);font-size:12px;outline:none;margin-bottom:12px;letter-spacing:.04em}
+      .modal-input:focus{border-color:var(--acc)}
+      .modal-btns{display:flex;gap:7px;justify-content:flex-end}
+      .modal-btn{padding:7px 16px;border-radius:6px;font-size:12px;cursor:pointer;font-family:var(--font-mono);border:1px solid var(--border);background:var(--s2);color:var(--muted);transition:all .2s}
+      .modal-btn.primary{background:var(--acc);color:#1a1204;border-color:var(--acc);font-weight:600}
+      .modal-btn:hover{border-color:var(--border2);color:var(--txt)}
+      .modal-btn.primary:hover{opacity:.87}
+      .profile-panel::-webkit-scrollbar{width:3px}
+      .profile-panel::-webkit-scrollbar-thumb{background:var(--s3);border-radius:4px}
+      .model-select-section{padding:14px;border-bottom:1px solid var(--border)}
+    `;
+
+    function buildSystemPrompt(p) {
+      const vocab = p.vocabulary.filter(v=>v.term&&v.definition).map(v=>`  • ${v.term} → ${v.definition}`).join("\n");
+      return `你是 ${p.name||"用户"} 的私人 AI 助手。请始终用 ${p.language} 回复，语气 ${p.tone}。
+
+【关于 ${p.name||"我"}】
+${p.bio||"（暂无身份信息）"}
+
+【当前工作 / 项目】
+${p.currentTask||"（暂无）"}
+
+【自定义词语空间】
+${vocab||"（暂无自定义词汇）"}
+
+请根据以上背景理解用户的每一条消息，主动联系其工作上下文，用对方习惯的术语回复。`.trim();
+    }
+
+    async function fileToBase64(file) {
+      return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.onerror=rej;r.readAsDataURL(file);});
+    }
+    async function readTextFile(file) {
+      return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsText(file);});
+    }
+
+    const MODELS=[
+      {id:"claude-sonnet-4-6",label:"Sonnet 4.6",desc:"推荐"},
+      {id:"claude-opus-4-6",label:"Opus 4.6",desc:"最强"},
+      {id:"claude-haiku-4-5-20251001",label:"Haiku 4.5",desc:"最快"},
+    ];
+
+    const defaultProfile = {name:"娜娜",bio:"",currentTask:"",language:"中文",tone:"自然友好",vocabulary:[{term:"",definition:""}]};
+
+    function App() {
+      const [profile, setProfile] = useState(defaultProfile);
+      const [messages, setMessages] = useState([]);
+      const [input, setInput] = useState("");
+      const [attachments, setAttachments] = useState([]);
+      const [loading, setLoading] = useState(false);
+      const [sidebarOpen, setSidebarOpen] = useState(true);
+      const [apiKey, setApiKey] = useState("");
+      const [showKeyModal, setShowKeyModal] = useState(false);
+      const [keyDraft, setKeyDraft] = useState("");
+      const [model, setModel] = useState(MODELS[0].id);
+      const messagesEndRef = useRef(null);
+      const fileRef = useRef(null);
+      const imageRef = useRef(null);
+      const taRef = useRef(null);
+
+      useEffect(()=>{
+        try{const s=localStorage.getItem("nana_profile");if(s)setProfile(JSON.parse(s));}catch{}
+        const k=localStorage.getItem("nana_apikey");if(k)setApiKey(k);
+        const m=localStorage.getItem("nana_model");if(m)setModel(m);
+      },[]);
+      useEffect(()=>{localStorage.setItem("nana_profile",JSON.stringify(profile));},[profile]);
+      useEffect(()=>{localStorage.setItem("nana_model",model);},[model]);
+      useEffect(()=>{messagesEndRef.current?.scrollIntoView({behavior:"smooth"});},[messages,loading]);
+
+      const upd=(k,v)=>setProfile(p=>({...p,[k]:v}));
+      const updV=(i,f,v)=>upd("vocabulary",profile.vocabulary.map((x,j)=>j===i?{...x,[f]:v}:x));
+      const addV=()=>upd("vocabulary",[...profile.vocabulary,{term:"",definition:""}]);
+      const delV=i=>upd("vocabulary",profile.vocabulary.filter((_,j)=>j!==i));
+
+      const handleFiles = async(e)=>{
+        for(const file of Array.from(e.target.files)){
+          if(file.type.startsWith("image/")){
+            const d=await fileToBase64(file);
+            setAttachments(a=>[...a,{name:file.name,type:"image",mime:file.type,data:d,preview:URL.createObjectURL(file)}]);
+          } else if(file.type==="application/pdf"){
+            const d=await fileToBase64(file);
+            setAttachments(a=>[...a,{name:file.name,type:"pdf",mime:"application/pdf",data:d}]);
+          } else {
+            const t=await readTextFile(file);
+            setAttachments(a=>[...a,{name:file.name,type:"text",content:t}]);
+          }
+        }
+        e.target.value="";
+      };
+
+      const buildContent=(text,atts)=>{
+        const c=[];
+        for(const a of atts){
+          if(a.type==="image") c.push({type:"image",source:{type:"base64",media_type:a.mime,data:a.data}});
+          else if(a.type==="pdf") c.push({type:"document",source:{type:"base64",media_type:"application/pdf",data:a.data}});
+          else c.push({type:"text",text:`【文件：${a.name}】\n\`\`\`\n${a.content}\n\`\`\``});
+        }
+        if(text.trim()) c.push({type:"text",text:text.trim()});
+        if(!c.length) return "";
+        if(c.length===1&&c[0].type==="text") return c[0].text;
+        return c;
+      };
+
+      const send = async()=>{
+        if((!input.trim()&&!attachments.length)||loading) return;
+        const content=buildContent(input,attachments);
+        const userMsg={id:Date.now(),role:"user",content,display:input.trim(),attachments:[...attachments]};
+        const hist=[...messages,userMsg];
+        setMessages(hist);setInput("");setAttachments([]);setLoading(true);
+        if(taRef.current){taRef.current.style.height="38px";}
+
+        const apiMsgs=hist.map(m=>({role:m.role,content:m.role==="user"?m.content:m.display||m.content}));
+        try{
+          const headers={"Content-Type":"application/json","anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"};
+          if(apiKey) headers["x-api-key"]=apiKey;
+          const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers,body:JSON.stringify({model:model,max_tokens:2000,system:buildSystemPrompt(profile),messages:apiMsgs,stream:true})});
+          if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e?.error?.message||`HTTP ${res.status}`);}
+          const aiId=Date.now()+1;
+          setMessages(p=>[...p,{id:aiId,role:"assistant",display:"",content:""}]);
+          const reader=res.body.getReader();const dec=new TextDecoder();let buf="",txt="";
+          while(true){
+            const {done,value}=await reader.read();if(done)break;
+            buf+=dec.decode(value,{stream:true});
+            const lines=buf.split("\n");buf=lines.pop();
+            for(const line of lines){
+              if(!line.startsWith("data: "))continue;
+              const d=line.slice(6).trim();if(d==="[DONE]")continue;
+              try{const ev=JSON.parse(d);if(ev.type==="content_block_delta"&&ev.delta?.type==="text_delta"){txt+=ev.delta.text;setMessages(p=>p.map(m=>m.id===aiId?{...m,display:txt,content:txt}:m));}}catch{}
+            }
+          }
+        }catch(e){
+          setMessages(p=>[...p,{id:Date.now()+2,role:"assistant",display:`⚠️ 出错了：${e.message}`,content:""}]);
+        }finally{setLoading(false);}
+      };
+
+      const onKeyDown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}};
+      const saveKey=()=>{setApiKey(keyDraft);localStorage.setItem("nana_apikey",keyDraft);setShowKeyModal(false);};
+      const fmt=id=>{const d=new Date(id);return`${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}`;};
+
+      return(
+        <>
+          <style dangerouslySetInnerHTML={{__html:css}}/>
+          <div className="app">
+            <header className="header">
+              <div style={{display:"flex",alignItems:"center",gap:10}}>
+                <button className={`hdr-btn ${sidebarOpen?"active":""}`} onClick={()=>setSidebarOpen(o=>!o)}>◫ 身份</button>
+                <span className="header-title">✦ {profile.name||"娜娜"}的 AI 助手</span>
+              </div>
+              <div className="header-right">
+                <span className={`api-badge ${apiKey?"":"no-key"}`}>{apiKey?"● API 已配置":"○ 未配置 Key"}</span>
+                <button className="hdr-btn" onClick={()=>{setKeyDraft(apiKey);setShowKeyModal(true);}}>⚙ API Key</button>
+                <button className="hdr-btn" onClick={()=>{if(window.confirm("清空对话？"))setMessages([]);}}>⊘ 清空</button>
+              </div>
+            </header>
+
+            <div className="main">
+              <aside className={`profile-panel ${sidebarOpen?"":"collapsed"}`}>
+                <div className="panel-section">
+                  <div className="panel-label">我的名字</div>
+                  <input className="panel-input" style={{height:34}} value={profile.name} onChange={e=>upd("name",e.target.value)} placeholder="例：娜娜"/>
+                </div>
+                <div className="panel-section">
+                  <div className="panel-label">我是谁 / 背景</div>
+                  <textarea className="panel-input" rows={4} value={profile.bio} onChange={e=>upd("bio",e.target.value)} placeholder="例：我是一名 UI 设计师，在做一款健身 App…"/>
+                </div>
+                <div className="panel-section">
+                  <div className="panel-label">当前工作 / 项目</div>
+                  <textarea className="panel-input" rows={3} value={profile.currentTask} onChange={e=>upd("currentTask",e.target.value)} placeholder="例：准备下周路演，需要打磨产品 demo…"/>
+                </div>
+                <div className="panel-section" style={{display:"flex",gap:8}}>
+                  <div style={{flex:1}}>
+                    <div className="panel-label">语言</div>
+                    <select className="panel-select" value={profile.language} onChange={e=>upd("language",e.target.value)}>
+                      {["中文","English","日本語","中英混合"].map(v=><option key={v}>{v}</option>)}
+                    </select>
+                  </div>
+                  <div style={{flex:1}}>
+                    <div className="panel-label">语气</div>
+                    <select className="panel-select" value={profile.tone} onChange={e=>upd("tone",e.target.value)}>
+                      {["自然友好","专业严谨","简洁直接","温柔耐心","幽默轻松"].map(v=><option key={v}>{v}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="model-select-section">
+                  <div className="panel-label">AI 模型</div>
+                  <select className="panel-select" value={model} onChange={e=>setModel(e.target.value)}>
+                    {MODELS.map(m=><option key={m.id} value={m.id}>{m.label} · {m.desc}</option>)}
+                  </select>
+                </div>
+                <div className="panel-section">
+                  <div className="panel-label">自定义词语空间</div>
+                  {profile.vocabulary.map((v,i)=>(
+                    <div className="vocab-item" key={i}>
+                      <input className="panel-input" style={{height:30,flex:1}} placeholder="术语" value={v.term} onChange={e=>updV(i,"term",e.target.value)}/>
+                      <input className="panel-input" style={{height:30,flex:2}} placeholder="含义" value={v.definition} onChange={e=>updV(i,"definition",e.target.value)}/>
+                      <button className="vocab-del" onClick={()=>delV(i)}>×</button>
+                    </div>
+                  ))}
+                  <button className="add-btn" onClick={addV}>+ 添加词条</button>
+                </div>
+                <div className="panel-section">
+                  <div className="panel-label">System Prompt 预览</div>
+                  <textarea className="panel-input" rows={5} readOnly style={{fontSize:10,opacity:.6,cursor:"default",fontFamily:"var(--font-mono)"}} value={buildSystemPrompt(profile)}/>
+                </div>
+              </aside>
+
+              <section className="chat-area">
+                <div className="messages">
+                  {messages.length===0&&!loading?(
+                    <div className="empty-state">
+                      <div className="icon">✦</div>
+                      <p>开始与你的私人助手对话</p>
+                      <p style={{fontSize:11,opacity:.7}}>支持文字 · 图片 · 文件 · PDF</p>
+                    </div>
+                  ):messages.map(m=>(
+                    <div className={`msg ${m.role==="user"?"user":"ai"}`} key={m.id}>
+                      <div className="msg-avatar">{m.role==="user"?(profile.name?.[0]||"我"):"✦"}</div>
+                      <div className="msg-body">
+                        <div className="msg-meta">{m.role==="user"?(profile.name||"我"):"AI 助手"} · {fmt(m.id)}</div>
+                        {m.attachments?.map((a,i)=>a.type==="image"
+                          ?<img key={i} src={a.preview} className="attach-img" alt={a.name}/>
+                          :<div key={i} className="attach-chip">{a.type==="pdf"?"📄":"📎"} {a.name}</div>
+                        )}
+                        {m.display&&<div className="msg-text">{m.display}</div>}
+                      </div>
+                    </div>
+                  ))}
+                  {loading&&(
+                    <div className="msg ai">
+                      <div className="msg-avatar">✦</div>
+                      <div className="msg-body">
+                        <div className="msg-meta">AI 助手 · 正在思考</div>
+                        <div className="typing-dots"><span/><span/><span/></div>
+                      </div>
+                    </div>
+                  )}
+                  <div ref={messagesEndRef}/>
+                </div>
+
+                <div className="input-bar">
+                  {attachments.length>0&&(
+                    <div className="attach-previews">
+                      {attachments.map((a,i)=>(
+                        <div className="preview-chip" key={i}>
+                          <span>{a.type==="image"?"🖼":a.type==="pdf"?"📄":"📎"}</span>
+                          <span style={{maxWidth:90,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{a.name}</span>
+                          <button onClick={()=>setAttachments(x=>x.filter((_,j)=>j!==i))}>×</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="input-row">
+                    <div className="input-actions">
+                      <button className="icon-btn" title="上传图片" onClick={()=>imageRef.current?.click()}>🖼</button>
+                      <button className="icon-btn" title="上传文件" onClick={()=>fileRef.current?.click()}>📎</button>
+                    </div>
+                    <input type="file" ref={imageRef} accept="image/*" multiple style={{display:"none"}} onChange={handleFiles}/>
+                    <input type="file" ref={fileRef} accept=".pdf,.txt,.md,.csv,.json,.js,.py,.ts" multiple style={{display:"none"}} onChange={handleFiles}/>
+                    <textarea
+                      ref={taRef}
+                      className="main-input"
+                      placeholder={`发消息给 ${profile.name||"你的助手"}… （Enter 发送，Shift+Enter 换行）`}
+                      value={input}
+                      onChange={e=>setInput(e.target.value)}
+                      onKeyDown={onKeyDown}
+                      onInput={e=>{e.target.style.height="auto";e.target.style.height=Math.min(e.target.scrollHeight,130)+"px";}}
+                      style={{flex:1}}
+                    />
+                    <button className="send-btn" onClick={send} disabled={loading||(!input.trim()&&!attachments.length)}>↑</button>
+                  </div>
+                  <div className="input-hint">Enter 发送 · Shift+Enter 换行 · 支持图片 / PDF / 文本文件</div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          {showKeyModal&&(
+            <div className="modal-overlay" onClick={e=>e.target===e.currentTarget&&setShowKeyModal(false)}>
+              <div className="modal">
+                <h3>配置 Anthropic API Key</h3>
+                <p>
+                  前往 <strong style={{color:"#c8a46a"}}>console.anthropic.com</strong> 获取你的 API Key。<br/>
+                  Key 保存在本地浏览器，不会上传任何服务器。<br/>
+                  在 Claude.ai 内使用时留空即可（平台自动代理）。
+                </p>
+                <input className="modal-input" type="password" placeholder="sk-ant-api03-..." value={keyDraft} onChange={e=>setKeyDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&saveKey()} autoFocus/>
+                <div className="modal-btns">
+                  {apiKey&&<button className="modal-btn" style={{color:"#d06060",borderColor:"rgba(208,96,96,.3)"}} onClick={()=>{setApiKey("");localStorage.removeItem("nana_apikey");setShowKeyModal(false);}}>清除</button>}
+                  <button className="modal-btn" onClick={()=>setShowKeyModal(false)}>取消</button>
+                  <button className="modal-btn primary" onClick={saveKey}>保存</button>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
