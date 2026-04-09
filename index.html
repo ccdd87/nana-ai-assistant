@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>娜娜的 AI 助手</title>
+  <title>Dinaer Supercorp AI Assistant</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { background: #0d0d10; color: #e4dfd6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
@@ -12,14 +12,11 @@
 </head>
 <body>
   <div id="root"></div>
-
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-
   <script type="text/babel">
-    const { useState, useRef, useEffect } = React;
-
+    const { useState, useRef, useEffect, useCallback } = React;
     const css = `
       @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&family=JetBrains+Mono:wght@300;400&display=swap');
       *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -37,6 +34,8 @@
       .main{display:flex;flex:1;overflow:hidden}
       .profile-panel{width:260px;min-width:260px;border-right:1px solid var(--border);background:var(--s1);overflow-y:auto;display:flex;flex-direction:column;transition:width .25s,min-width .25s}
       .profile-panel.collapsed{width:0;min-width:0;overflow:hidden}
+      .profile-panel::-webkit-scrollbar{width:3px}
+      .profile-panel::-webkit-scrollbar-thumb{background:var(--s3);border-radius:4px}
       .panel-section{padding:14px;border-bottom:1px solid var(--border)}
       .panel-label{font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:7px;font-family:var(--font-mono)}
       .panel-input{width:100%;background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:7px 9px;color:var(--txt);font-family:var(--font-serif);font-size:13px;resize:none;outline:none;line-height:1.5;transition:border-color .2s}
@@ -50,7 +49,27 @@
       .vocab-del:hover{color:var(--red)}
       .add-btn{display:flex;align-items:center;gap:5px;background:var(--acc3);border:1px dashed rgba(200,164,106,.3);border-radius:6px;padding:5px 10px;color:var(--acc);font-size:11px;cursor:pointer;width:100%;justify-content:center;transition:background .2s;font-family:var(--font-mono)}
       .add-btn:hover{background:var(--acc2)}
-      .chat-area{flex:1;display:flex;flex-direction:column;overflow:hidden}
+      .model-select-section{padding:14px;border-bottom:1px solid var(--border)}
+      .workspace{flex:1;display:flex;overflow:hidden}
+      .chat-area{display:flex;flex-direction:column;overflow:hidden;min-width:300px}
+      .divider{width:5px;background:var(--border);cursor:col-resize;flex-shrink:0;transition:background .15s;position:relative;z-index:10}
+      .divider:hover,.divider.dragging{background:var(--acc)}
+      .divider::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:1px;height:40px;background:var(--muted);opacity:.4}
+      .artifact-pane{display:flex;flex-direction:column;overflow:hidden;background:var(--s1);border-left:1px solid var(--border);min-width:260px}
+      .artifact-pane.hidden{width:0!important;min-width:0!important;overflow:hidden;border:none}
+      .artifact-header{display:flex;align-items:center;justify-content:space-between;padding:0 14px;height:44px;background:var(--s2);border-bottom:1px solid var(--border);flex-shrink:0}
+      .artifact-title{font-size:12px;font-family:var(--font-mono);color:var(--acc);display:flex;align-items:center;gap:7px}
+      .artifact-badge{font-size:10px;padding:2px 6px;border-radius:4px;background:var(--acc2);border:1px solid rgba(200,164,106,.25);color:var(--acc)}
+      .artifact-btns{display:flex;gap:5px}
+      .a-btn{background:var(--s3);border:1px solid var(--border);border-radius:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px;color:var(--muted);transition:all .15s}
+      .a-btn:hover{border-color:var(--border2);color:var(--txt)}
+      .a-btn.active{background:var(--acc2);border-color:rgba(200,164,106,.3);color:var(--acc)}
+      .artifact-body{flex:1;overflow:hidden;position:relative}
+      .artifact-iframe{width:100%;height:100%;border:none;background:#fff}
+      .artifact-code{width:100%;height:100%;overflow:auto;padding:16px;font-family:var(--font-mono);font-size:12px;line-height:1.7;color:#cdd6f4;background:var(--bg);white-space:pre;word-break:break-all}
+      .artifact-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;color:var(--muted)}
+      .artifact-empty-icon{font-size:38px;opacity:.35}
+      .artifact-empty-text{font-size:12px;text-align:center;line-height:1.8;opacity:.7}
       .messages{flex:1;overflow-y:auto;padding:20px 28px;display:flex;flex-direction:column;gap:0}
       .messages::-webkit-scrollbar{width:3px}
       .messages::-webkit-scrollbar-thumb{background:var(--s3);border-radius:4px}
@@ -64,6 +83,14 @@
       .msg-meta{font-size:10px;color:var(--muted);margin-bottom:3px;font-family:var(--font-mono);letter-spacing:.04em}
       .msg-text{color:var(--txt);font-size:14px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
       .msg-text code{font-family:var(--font-mono);font-size:12px;background:var(--s3);padding:1px 5px;border-radius:4px;color:var(--acc)}
+      .code-block{background:var(--s2);border:1px solid var(--border);border-radius:8px;margin:8px 0;overflow:hidden}
+      .code-block-header{display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:var(--s3);border-bottom:1px solid var(--border)}
+      .code-block-lang{font-size:11px;font-family:var(--font-mono);color:var(--acc);text-transform:uppercase;letter-spacing:.06em}
+      .code-block-actions{display:flex;gap:5px}
+      .code-action-btn{font-size:11px;font-family:var(--font-mono);padding:2px 8px;border-radius:4px;border:1px solid var(--border);background:var(--s2);color:var(--muted);cursor:pointer;transition:all .15s}
+      .code-action-btn:hover{border-color:var(--acc);color:var(--acc)}
+      .code-action-btn.preview-active{background:var(--acc2);border-color:rgba(200,164,106,.4);color:var(--acc)}
+      .code-block-body{padding:12px;font-family:var(--font-mono);font-size:12px;line-height:1.7;color:#cdd6f4;overflow-x:auto;white-space:pre}
       .attach-img{max-width:200px;max-height:160px;border-radius:6px;margin-top:6px;border:1px solid var(--border2);object-fit:cover;display:block}
       .attach-chip{display:inline-flex;align-items:center;gap:4px;background:var(--s3);border:1px solid var(--border2);border-radius:4px;padding:2px 7px;font-size:11px;color:var(--muted);font-family:var(--font-mono);margin-top:4px}
       .typing-dots{display:flex;gap:4px;align-items:center;padding:4px 0}
@@ -106,13 +133,11 @@
       .modal-btn.primary{background:var(--acc);color:#1a1204;border-color:var(--acc);font-weight:600}
       .modal-btn:hover{border-color:var(--border2);color:var(--txt)}
       .modal-btn.primary:hover{opacity:.87}
-      .profile-panel::-webkit-scrollbar{width:3px}
-      .profile-panel::-webkit-scrollbar-thumb{background:var(--s3);border-radius:4px}
-      .model-select-section{padding:14px;border-bottom:1px solid var(--border)}
     `;
 
+    /* ─── 工具函数 ─── */
     function buildSystemPrompt(p) {
-      const vocab = p.vocabulary.filter(v=>v.term&&v.definition).map(v=>`  • ${v.term} → ${v.definition}`).join("\n");
+      const vocab = p.vocabulary.filter(v=>v.term&&v.definition).map(v=>`   ${v.term} → ${v.definition}`).join("\n");
       return `你是 ${p.name||"用户"} 的私人 AI 助手。请始终用 ${p.language} 回复，语气 ${p.tone}。
 
 【关于 ${p.name||"我"}】
@@ -130,8 +155,126 @@ ${vocab||"（暂无自定义词汇）"}
     async function fileToBase64(file) {
       return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.onerror=rej;r.readAsDataURL(file);});
     }
+
     async function readTextFile(file) {
       return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsText(file);});
+    }
+
+    /* ─── 解析消息中的代码块 ─── */
+    function parseBlocks(text) {
+      const blocks = [];
+      const re = /```(html|react|svg|css|javascript|js)?\n([\s\S]*?)```/gi;
+      let match;
+      while ((match = re.exec(text)) !== null) {
+        const lang = (match[1]||"html").toLowerCase();
+        const code = match[2].trim();
+        const type = lang==="react"||lang==="javascript"||lang==="js" ? "react"
+                   : lang==="svg" ? "svg"
+                   : lang==="css" ? "css"
+                   : "html";
+        blocks.push({ lang, type, code, raw: match[0] });
+      }
+      return blocks;
+    }
+
+    /* ─── 把代码转成 iframe srcdoc ─── */
+    function buildSrcdoc(type, code) {
+      if (type === "svg") {
+        return `<!DOCTYPE html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#fff">${code}</body></html>`;
+      }
+      if (type === "css") {
+        return `<!DOCTYPE html><html><head><style>${code}</style></head><body style="padding:20px"><p>CSS 预览</p><div class="box">示例元素</div></body></html>`;
+      }
+      if (type === "react") {
+        return `<!DOCTYPE html>
+<html><head>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></scr`+`ipt>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></scr`+`ipt>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></scr`+`ipt>
+<style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:sans-serif;padding:20px}</style>
+</head><body>
+<div id="root"></div>
+<script type="text/babel">
+${code}
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App/>);
+</sc`+`ript>
+</body></html>`;
+      }
+      return `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{box-sizing:border-box}body{font-family:sans-serif;padding:20px;margin:0}</style></head><body>${code}</body></html>`;
+    }
+
+    /* ─── 渲染消息文本（含代码块） ─── */
+    function MsgText({ text, onPreview }) {
+      const parts = [];
+      const re = /```(html|react|svg|css|javascript|js)?\n([\s\S]*?)```/gi;
+      let last = 0, match, i = 0;
+      while ((match = re.exec(text)) !== null) {
+        if (match.index > last) parts.push(<span key={i++} style={{whiteSpace:"pre-wrap"}}>{text.slice(last, match.index)}</span>);
+        const lang = (match[1]||"html").toLowerCase();
+        const code = match[2].trim();
+        const type = lang==="react"||lang==="javascript"||lang==="js"?"react":lang==="svg"?"svg":lang==="css"?"css":"html";
+        const block = { lang, type, code };
+        parts.push(
+          <div className="code-block" key={i++}>
+            <div className="code-block-header">
+              <span className="code-block-lang">{lang}</span>
+              <div className="code-block-actions">
+                <button className="code-action-btn" onClick={()=>onPreview(block)}>▶ 预览</button>
+                <button className="code-action-btn" onClick={()=>navigator.clipboard?.writeText(code)}>复制</button>
+              </div>
+            </div>
+            <div className="code-block-body">{code}</div>
+          </div>
+        );
+        last = match.index + match[0].length;
+      }
+      if (last < text.length) parts.push(<span key={i++} style={{whiteSpace:"pre-wrap"}}>{text.slice(last)}</span>);
+      return <div className="msg-text">{parts}</div>;
+    }
+
+    /* ─── ArtifactPane 组件 ─── */
+    function ArtifactPane({ artifact, width, onClose }) {
+      const [tab, setTab] = useState("preview");
+      if (!artifact) return (
+        <div className="artifact-pane" style={{width}}>
+          <div className="artifact-header">
+            <span className="artifact-title">✦ 预览面板</span>
+          </div>
+          <div className="artifact-body">
+            <div className="artifact-empty">
+              <div className="artifact-empty-icon">⬡</div>
+              <div className="artifact-empty-text">点击消息中的<br/>「▶ 预览」按钮<br/>即可在这里渲染</div>
+            </div>
+          </div>
+        </div>
+      );
+      const srcdoc = buildSrcdoc(artifact.type, artifact.code);
+      return (
+        <div className="artifact-pane" style={{width}}>
+          <div className="artifact-header">
+            <div className="artifact-title">
+              ✦ 预览
+              <span className="artifact-badge">{artifact.lang.toUpperCase()}</span>
+            </div>
+            <div className="artifact-btns">
+              <button className={`a-btn ${tab==="preview"?"active":""}`} onClick={()=>setTab("preview")} title="预览">▶</button>
+              <button className={`a-btn ${tab==="code"?"active":""}`} onClick={()=>setTab("code")} title="源码">{ }</button>
+              <button className="a-btn" onClick={()=>{
+                const w=window.open("","_blank");
+                w.document.write(srcdoc);w.document.close();
+              }} title="新窗口打开">⤢</button>
+              <button className="a-btn" onClick={onClose} title="关闭">✕</button>
+            </div>
+          </div>
+          <div className="artifact-body">
+            {tab==="preview"
+              ? <iframe className="artifact-iframe" srcDoc={srcdoc} sandbox="allow-scripts allow-same-origin" title="preview"/>
+              : <div className="artifact-code">{artifact.code}</div>
+            }
+          </div>
+        </div>
+      );
     }
 
     const MODELS=[
@@ -139,24 +282,28 @@ ${vocab||"（暂无自定义词汇）"}
       {id:"claude-opus-4-6",label:"Opus 4.6",desc:"最强"},
       {id:"claude-haiku-4-5-20251001",label:"Haiku 4.5",desc:"最快"},
     ];
+    const defaultProfile={name:"娜娜",bio:"",currentTask:"",language:"中文",tone:"自然友好",vocabulary:[{term:"",definition:""}]};
 
-    const defaultProfile = {name:"娜娜",bio:"",currentTask:"",language:"中文",tone:"自然友好",vocabulary:[{term:"",definition:""}]};
-
+    /* ─── 主 App ─── */
     function App() {
-      const [profile, setProfile] = useState(defaultProfile);
-      const [messages, setMessages] = useState([]);
-      const [input, setInput] = useState("");
-      const [attachments, setAttachments] = useState([]);
-      const [loading, setLoading] = useState(false);
-      const [sidebarOpen, setSidebarOpen] = useState(true);
-      const [apiKey, setApiKey] = useState("");
-      const [showKeyModal, setShowKeyModal] = useState(false);
-      const [keyDraft, setKeyDraft] = useState("");
-      const [model, setModel] = useState(MODELS[0].id);
-      const messagesEndRef = useRef(null);
-      const fileRef = useRef(null);
-      const imageRef = useRef(null);
-      const taRef = useRef(null);
+      const [profile,setProfile]=useState(defaultProfile);
+      const [messages,setMessages]=useState([]);
+      const [input,setInput]=useState("");
+      const [attachments,setAttachments]=useState([]);
+      const [loading,setLoading]=useState(false);
+      const [sidebarOpen,setSidebarOpen]=useState(true);
+      const [apiKey,setApiKey]=useState("");
+      const [showKeyModal,setShowKeyModal]=useState(false);
+      const [keyDraft,setKeyDraft]=useState("");
+      const [model,setModel]=useState(MODELS[0].id);
+      const [artifact,setArtifact]=useState(null);
+      const [artifactWidth,setArtifactWidth]=useState(460);
+      const [dragging,setDragging]=useState(false);
+      const messagesEndRef=useRef(null);
+      const fileRef=useRef(null);
+      const imageRef=useRef(null);
+      const taRef=useRef(null);
+      const workspaceRef=useRef(null);
 
       useEffect(()=>{
         try{const s=localStorage.getItem("nana_profile");if(s)setProfile(JSON.parse(s));}catch{}
@@ -167,12 +314,32 @@ ${vocab||"（暂无自定义词汇）"}
       useEffect(()=>{localStorage.setItem("nana_model",model);},[model]);
       useEffect(()=>{messagesEndRef.current?.scrollIntoView({behavior:"smooth"});},[messages,loading]);
 
+      /* 拖拽分隔条 */
+      const onDividerMouseDown = useCallback((e)=>{
+        e.preventDefault();
+        setDragging(true);
+        const startX=e.clientX;
+        const startW=artifactWidth;
+        const onMove=(ev)=>{
+          const delta = startX - ev.clientX;
+          const newW = Math.min(Math.max(startW + delta, 260), window.innerWidth * 0.65);
+          setArtifactWidth(newW);
+        };
+        const onUp=()=>{
+          setDragging(false);
+          window.removeEventListener("mousemove",onMove);
+          window.removeEventListener("mouseup",onUp);
+        };
+        window.addEventListener("mousemove",onMove);
+        window.addEventListener("mouseup",onUp);
+      },[artifactWidth]);
+
       const upd=(k,v)=>setProfile(p=>({...p,[k]:v}));
       const updV=(i,f,v)=>upd("vocabulary",profile.vocabulary.map((x,j)=>j===i?{...x,[f]:v}:x));
       const addV=()=>upd("vocabulary",[...profile.vocabulary,{term:"",definition:""}]);
       const delV=i=>upd("vocabulary",profile.vocabulary.filter((_,j)=>j!==i));
 
-      const handleFiles = async(e)=>{
+      const handleFiles=async(e)=>{
         for(const file of Array.from(e.target.files)){
           if(file.type.startsWith("image/")){
             const d=await fileToBase64(file);
@@ -201,19 +368,18 @@ ${vocab||"（暂无自定义词汇）"}
         return c;
       };
 
-      const send = async()=>{
+      const send=async()=>{
         if((!input.trim()&&!attachments.length)||loading) return;
         const content=buildContent(input,attachments);
         const userMsg={id:Date.now(),role:"user",content,display:input.trim(),attachments:[...attachments]};
         const hist=[...messages,userMsg];
         setMessages(hist);setInput("");setAttachments([]);setLoading(true);
         if(taRef.current){taRef.current.style.height="38px";}
-
         const apiMsgs=hist.map(m=>({role:m.role,content:m.role==="user"?m.content:m.display||m.content}));
         try{
           const headers={"Content-Type":"application/json","anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"};
           if(apiKey) headers["x-api-key"]=apiKey;
-          const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers,body:JSON.stringify({model:model,max_tokens:2000,system:buildSystemPrompt(profile),messages:apiMsgs,stream:true})});
+          const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers,body:JSON.stringify({model,max_tokens:4000,system:buildSystemPrompt(profile),messages:apiMsgs,stream:true})});
           if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e?.error?.message||`HTTP ${res.status}`);}
           const aiId=Date.now()+1;
           setMessages(p=>[...p,{id:aiId,role:"assistant",display:"",content:""}]);
@@ -228,6 +394,8 @@ ${vocab||"（暂无自定义词汇）"}
               try{const ev=JSON.parse(d);if(ev.type==="content_block_delta"&&ev.delta?.type==="text_delta"){txt+=ev.delta.text;setMessages(p=>p.map(m=>m.id===aiId?{...m,display:txt,content:txt}:m));}}catch{}
             }
           }
+          const blocks=parseBlocks(txt);
+          if(blocks.length>0) setArtifact(blocks[blocks.length-1]);
         }catch(e){
           setMessages(p=>[...p,{id:Date.now()+2,role:"assistant",display:`⚠️ 出错了：${e.message}`,content:""}]);
         }finally{setLoading(false);}
@@ -257,147 +425,165 @@ ${vocab||"（暂无自定义词汇）"}
               <aside className={`profile-panel ${sidebarOpen?"":"collapsed"}`}>
                 <div className="panel-section">
                   <div className="panel-label">我的名字</div>
-                  <input className="panel-input" style={{height:34}} value={profile.name} onChange={e=>upd("name",e.target.value)} placeholder="例：娜娜"/>
+                  <input className="panel-input" style={{height:34}} value={profile.name} onChange={e=>upd("name",e.target.value)} placeholder="例：娜娜" />
                 </div>
                 <div className="panel-section">
                   <div className="panel-label">我是谁 / 背景</div>
-                  <textarea className="panel-input" rows={4} value={profile.bio} onChange={e=>upd("bio",e.target.value)} placeholder="例：我是一名 UI 设计师，在做一款健身 App…"/>
+                  <textarea className="panel-input" rows="3" value={profile.bio} onChange={e=>upd("bio",e.target.value)} placeholder="例：我是一名 UI 设计师..."></textarea>
                 </div>
                 <div className="panel-section">
                   <div className="panel-label">当前工作 / 项目</div>
-                  <textarea className="panel-input" rows={3} value={profile.currentTask} onChange={e=>upd("currentTask",e.target.value)} placeholder="例：准备下周路演，需要打磨产品 demo…"/>
+                  <textarea className="panel-input" rows="3" value={profile.currentTask} onChange={e=>upd("currentTask",e.target.value)} placeholder="例：准备下周路演..."></textarea>
                 </div>
                 <div className="panel-section" style={{display:"flex",gap:8}}>
                   <div style={{flex:1}}>
                     <div className="panel-label">语言</div>
                     <select className="panel-select" value={profile.language} onChange={e=>upd("language",e.target.value)}>
-                      {["中文","English","日本語","中英混合"].map(v=><option key={v}>{v}</option>)}
+                      {["中文","English","日本語","中英混合"].map(v=><option key={v} value={v}>{v}</option>)}
                     </select>
                   </div>
                   <div style={{flex:1}}>
                     <div className="panel-label">语气</div>
                     <select className="panel-select" value={profile.tone} onChange={e=>upd("tone",e.target.value)}>
-                      {["自然友好","专业严谨","简洁直接","温柔耐心","幽默轻松"].map(v=><option key={v}>{v}</option>)}
+                      {["自然友好","专业严谨","简洁直接","温柔耐心","幽默轻松"].map(v=><option key={v} value={v}>{v}</option>)}
                     </select>
                   </div>
                 </div>
                 <div className="model-select-section">
-                  <div className="panel-label">AI 模型</div>
+                  <div className="panel-label">逻辑推演引擎</div>
                   <select className="panel-select" value={model} onChange={e=>setModel(e.target.value)}>
-                    {MODELS.map(m=><option key={m.id} value={m.id}>{m.label} · {m.desc}</option>)}
+                    {MODELS.map(m=><option key={m.id} value={m.id}>{m.label} - {m.desc}</option>)}
                   </select>
                 </div>
                 <div className="panel-section">
-                  <div className="panel-label">自定义词语空间</div>
+                  <div className="panel-label">自定义词汇空间 (高信噪比映射)</div>
                   {profile.vocabulary.map((v,i)=>(
                     <div className="vocab-item" key={i}>
-                      <input className="panel-input" style={{height:30,flex:1}} placeholder="术语" value={v.term} onChange={e=>updV(i,"term",e.target.value)}/>
-                      <input className="panel-input" style={{height:30,flex:2}} placeholder="含义" value={v.definition} onChange={e=>updV(i,"definition",e.target.value)}/>
-                      <button className="vocab-del" onClick={()=>delV(i)}>×</button>
+                      <input className="panel-input" style={{width:"35%"}} value={v.term} onChange={e=>updV(i,"term",e.target.value)} placeholder="原词"/>
+                      <input className="panel-input" style={{flex:1}} value={v.definition} onChange={e=>updV(i,"definition",e.target.value)} placeholder="定义/译解"/>
+                      <button className="vocab-del" onClick={()=>delV(i)}>✕</button>
                     </div>
                   ))}
-                  <button className="add-btn" onClick={addV}>+ 添加词条</button>
+                  <button className="add-btn" onClick={addV}>+ 新增词汇映射</button>
                 </div>
                 <div className="panel-section">
                   <div className="panel-label">System Prompt 预览</div>
-                  <textarea className="panel-input" rows={5} readOnly style={{fontSize:10,opacity:.6,cursor:"default",fontFamily:"var(--font-mono)"}} value={buildSystemPrompt(profile)}/>
+                  <textarea className="panel-input" rows="5" readOnly style={{fontSize:10,opacity:.6,cursor:"default",fontFamily:"var(--font-mono)"}} value={buildSystemPrompt(profile)}/>
                 </div>
               </aside>
 
-              <section className="chat-area">
-                <div className="messages">
-                  {messages.length===0&&!loading?(
-                    <div className="empty-state">
-                      <div className="icon">✦</div>
-                      <p>开始与你的私人助手对话</p>
-                      <p style={{fontSize:11,opacity:.7}}>支持文字 · 图片 · 文件 · PDF</p>
-                    </div>
-                  ):messages.map(m=>(
-                    <div className={`msg ${m.role==="user"?"user":"ai"}`} key={m.id}>
-                      <div className="msg-avatar">{m.role==="user"?(profile.name?.[0]||"我"):"✦"}</div>
-                      <div className="msg-body">
-                        <div className="msg-meta">{m.role==="user"?(profile.name||"我"):"AI 助手"} · {fmt(m.id)}</div>
-                        {m.attachments?.map((a,i)=>a.type==="image"
-                          ?<img key={i} src={a.preview} className="attach-img" alt={a.name}/>
-                          :<div key={i} className="attach-chip">{a.type==="pdf"?"📄":"📎"} {a.name}</div>
-                        )}
-                        {m.display&&<div className="msg-text">{m.display}</div>}
+              <div className="workspace" ref={workspaceRef}>
+                <section className="chat-area" style={{flex:1}}>
+                  <div className="messages" ref={messagesEndRef}>
+                    {messages.length===0 ? (
+                      <div className="empty-state">
+                        <div className="icon">✧</div>
+                        <p>引擎在线。请下达指令。</p>
+                        <p style={{fontSize:11,opacity:.7}}>支持文字 · 图片 · 文件 · PDF</p>
                       </div>
-                    </div>
-                  ))}
-                  {loading&&(
-                    <div className="msg ai">
-                      <div className="msg-avatar">✦</div>
-                      <div className="msg-body">
-                        <div className="msg-meta">AI 助手 · 正在思考</div>
-                        <div className="typing-dots"><span/><span/><span/></div>
-                      </div>
-                    </div>
-                  )}
-                  <div ref={messagesEndRef}/>
-                </div>
-
-                <div className="input-bar">
-                  {attachments.length>0&&(
-                    <div className="attach-previews">
-                      {attachments.map((a,i)=>(
-                        <div className="preview-chip" key={i}>
-                          <span>{a.type==="image"?"🖼":a.type==="pdf"?"📄":"📎"}</span>
-                          <span style={{maxWidth:90,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{a.name}</span>
-                          <button onClick={()=>setAttachments(x=>x.filter((_,j)=>j!==i))}>×</button>
+                    ) : (
+                      messages.map(m=>(
+                        <div className={`msg ${m.role}`} key={m.id}>
+                          <div className="msg-avatar">{m.role==="user"? (profile.name?.slice(0,1)||"U") : "✦"}</div>
+                          <div className="msg-body">
+                            <div className="msg-meta">{m.role==="user"?profile.name||"User":"AI 助手"} • {fmt(m.id)}</div>
+                            {m.attachments?.length > 0 && (
+                              <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:4}}>
+                                {m.attachments.map((a,i)=> a.type==="image" ? <img key={i} src={a.preview} className="attach-img" alt=""/> : <span key={i} className="attach-chip">📄 {a.name}</span>)}
+                              </div>
+                            )}
+                            {m.display ? <MsgText text={m.display} onPreview={setArtifact} /> : null}
+                            {loading && m.role==="assistant" && !m.display && (
+                              <div className="typing-dots"><span></span><span></span><span></span></div>
+                            )}
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="input-row">
-                    <div className="input-actions">
-                      <button className="icon-btn" title="上传图片" onClick={()=>imageRef.current?.click()}>🖼</button>
-                      <button className="icon-btn" title="上传文件" onClick={()=>fileRef.current?.click()}>📎</button>
-                    </div>
-                    <input type="file" ref={imageRef} accept="image/*" multiple style={{display:"none"}} onChange={handleFiles}/>
-                    <input type="file" ref={fileRef} accept=".pdf,.txt,.md,.csv,.json,.js,.py,.ts" multiple style={{display:"none"}} onChange={handleFiles}/>
-                    <textarea
-                      ref={taRef}
-                      className="main-input"
-                      placeholder={`发消息给 ${profile.name||"你的助手"}… （Enter 发送，Shift+Enter 换行）`}
-                      value={input}
-                      onChange={e=>setInput(e.target.value)}
-                      onKeyDown={onKeyDown}
-                      onInput={e=>{e.target.style.height="auto";e.target.style.height=Math.min(e.target.scrollHeight,130)+"px";}}
-                      style={{flex:1}}
-                    />
-                    <button className="send-btn" onClick={send} disabled={loading||(!input.trim()&&!attachments.length)}>↑</button>
+                      ))
+                    )}
                   </div>
-                  <div className="input-hint">Enter 发送 · Shift+Enter 换行 · 支持图片 / PDF / 文本文件</div>
-                </div>
-              </section>
-            </div>
-          </div>
+                  <div className="input-bar">
+                    {attachments.length>0 && (
+                      <div className="attach-previews">
+                        {attachments.map((a,i)=>(
+                          <div className="preview-chip" key={i}>
+                            {a.type==="image"?"🖼️":"📄"} <span style={{maxWidth:90,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{a.name}</span>
+                            <button onClick={()=>setAttachments(atts=>atts.filter((_,idx)=>idx!==i))}>✕</button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="input-row">
+                      <div className="input-actions">
+                        <button className="icon-btn" onClick={()=>imageRef.current?.click()} title="载入图像">🖼️</button>
+                        <button className="icon-btn" onClick={()=>fileRef.current?.click()} title="载入数据/文本">📄</button>
+                        <input type="file" ref={imageRef} style={{display:"none"}} onChange={handleFiles} multiple accept="image/png,image/jpeg,image/webp" />
+                        <input type="file" ref={fileRef} style={{display:"none"}} onChange={handleFiles} multiple accept=".txt,.md,.json,.csv,.pdf,.js,.py,.ts" />
+                      </div>
+                      <textarea
+                        ref={taRef}
+                        className="main-input"
+                        placeholder={`发消息给 ${profile.name||"你的助手"}… （Enter 发送，Shift+Enter 换行）`}
+                        value={input}
+                        onChange={e=>{
+                          setInput(e.target.value);
+                          e.target.style.height="auto";
+                          e.target.style.height=Math.min(e.target.scrollHeight,130)+"px";
+                        }}
+                        onKeyDown={onKeyDown}
+                        style={{flex:1}}
+                      />
+                      <button className="send-btn" onClick={send} disabled={loading||(!input.trim()&&!attachments.length)}>↑</button>
+                    </div>
+                    <div className="input-hint">Enter 发送 · Shift+Enter 换行 · 支持图片 / PDF / 文本文件</div>
+                  </div>
+                </section>
 
-          {showKeyModal&&(
-            <div className="modal-overlay" onClick={e=>e.target===e.currentTarget&&setShowKeyModal(false)}>
-              <div className="modal">
-                <h3>配置 Anthropic API Key</h3>
-                <p>
-                  前往 <strong style={{color:"#c8a46a"}}>console.anthropic.com</strong> 获取你的 API Key。<br/>
-                  Key 保存在本地浏览器，不会上传任何服务器。<br/>
-                  在 Claude.ai 内使用时留空即可（平台自动代理）。
-                </p>
-                <input className="modal-input" type="password" placeholder="sk-ant-api03-..." value={keyDraft} onChange={e=>setKeyDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&saveKey()} autoFocus/>
-                <div className="modal-btns">
-                  {apiKey&&<button className="modal-btn" style={{color:"#d06060",borderColor:"rgba(208,96,96,.3)"}} onClick={()=>{setApiKey("");localStorage.removeItem("nana_apikey");setShowKeyModal(false);}}>清除</button>}
-                  <button className="modal-btn" onClick={()=>setShowKeyModal(false)}>取消</button>
-                  <button className="modal-btn primary" onClick={saveKey}>保存</button>
-                </div>
+                {artifact && (
+                  <>
+                    <div
+                      className={`divider ${dragging ? "dragging" : ""}`}
+                      onMouseDown={onDividerMouseDown}
+                    />
+                    <ArtifactPane
+                      artifact={artifact}
+                      width={artifactWidth}
+                      onClose={()=>setArtifact(null)}
+                    />
+                  </>
+                )}
               </div>
             </div>
-          )}
+
+            {showKeyModal && (
+              <div className="modal-overlay" onClick={e=>e.target===e.currentTarget&&setShowKeyModal(false)}>
+                <div className="modal">
+                  <h3>配置 Anthropic API Key</h3>
+                  <p>
+                    前往 <strong style={{color:"#c8a46a"}}>console.anthropic.com</strong> 获取你的 API Key。<br/>
+                    Key 保存在本地浏览器，不会上传任何服务器。<br/>
+                    在 Claude.ai 内使用时留空即可（平台自动代理）。
+                  </p>
+                  <input className="modal-input" type="password" placeholder="sk-ant-..." value={keyDraft} onChange={e=>setKeyDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&saveKey()} autoFocus/>
+                  <div className="modal-btns">
+                    {apiKey&&<button className="modal-btn" style={{color:"#d06060",borderColor:"rgba(208,96,96,.3)"}} onClick={()=>{setApiKey("");localStorage.removeItem("nana_apikey");setShowKeyModal(false);}}>清除</button>}
+                    <button className="modal-btn" onClick={()=>setShowKeyModal(false)}>取消</button>
+                    <button className="modal-btn primary" onClick={saveKey}>保存</button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </>
       );
     }
 
-    const root = ReactDOM.createRoot(document.getElementById('root'));
-    root.render(<App />);
+    try {
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<App />);
+    } catch (error) {
+      console.error(error);
+      document.body.innerHTML = `<div style="color:#d06060;background:#0d0d10;padding:20px;font-family:monospace;height:100vh;width:100vw;">[系统物理熔断警告] 前端渲染引擎启动失败。代码存在语法断层。<br/>错误详情请按 F12 查看 Console 溯源日志。<br/><br/>Error Trace: ${error.message}</div>`;
+    }
   </script>
 </body>
 </html>
